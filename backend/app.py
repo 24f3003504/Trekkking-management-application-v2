@@ -2,7 +2,8 @@ from flask import Flask
 from config import Config
 from models import db
 from flask_jwt_extended import JWTManager
-from auth import auth_bp
+from routes.auth import auth_bp
+from routes.admin import admin_bp
 
 app = Flask(__name__)
 app.config.from_object(Config)
@@ -10,6 +11,7 @@ app.config.from_object(Config)
 db.init_app(app)
 jwt = JWTManager(app)
 app.register_blueprint(auth_bp)
+app.register_blueprint(admin_bp)
 
 
 @app.route("/")
