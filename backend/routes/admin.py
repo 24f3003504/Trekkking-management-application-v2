@@ -19,7 +19,7 @@ def dashboard_stats():
 
 
 # Treks CRUD
-@admin_bp.route("/treks", methods=["GET"])
+@admin_bp.route("/treks", methods=["GET"])  
 @role_required("admin")
 def list_treks():
     q = request.args.get("q", "").strip()
@@ -157,10 +157,12 @@ def create_staff():
     if missing:
         return jsonify({"error": f"Missing fields: {', '.join(missing)}"}), 400
 
-    if User.query.filter_by(email=data["email"]).first():
+    email = data["email"].strip().lower()
+
+    if User.query.filter_by(email=email).first():
         return jsonify({"error": "Email already registered"}), 409
 
-    user = User(name=data["name"], email=data["email"], role="staff")
+    user = User(name=data["name"], email=email, role="staff")
     user.set_password(data["password"])
     db.session.add(user)
     db.session.flush()  
