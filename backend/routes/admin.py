@@ -6,6 +6,14 @@ from datetime import datetime
 admin_bp = Blueprint("admin_bp", __name__, url_prefix="/api/admin")
 
 
+ALLOWED_ADMIN_TREK_TRANSITIONS = {
+    "Pending": ["Approved"],
+    "Approved": ["Open", "Pending"],
+    "Open": ["Closed"],
+    "Closed": ["Open"],
+}
+STAFF_ONLY_STATUSES = ["Ongoing", "Completed"]
+
 # Dashboard
 @admin_bp.route("/dashboard", methods=["GET"])
 @role_required("admin")
@@ -53,13 +61,19 @@ def create_trek():
     if missing:
         return jsonify({"error": f"Missing fields: {', '.join(missing)}"}), 400
 
+    status = data.get("status", "Pending")
+    if status in STAFF_ONLY_STATUSES:
+        return jsonify({"error": f"Cannot create a trek directly with status '{status}' — that's set by staff during execution"}), 400
+    if status not in ALLOWED_ADMIN_TREK_TRANSITIONS and status != "Pending":
+        return jsonify({"error": f"Invalid status '{status}'. Must be one of: Pending, Approved, Open, Closed"}), 400
+
     trek = Trek(
         name=data["name"],
         location=data["location"],
         difficulty=data["difficulty"],
         duration=data["duration"],
         available_slots=data["available_slots"],
-        status=data.get("status", "Pending"),
+        status=status,
         start_date=datetime.fromisoformat(data["start_date"]) if data.get("start_date") else None,
         end_date=datetime.fromisoformat(data["end_date"]) if data.get("end_date") else None
     )
@@ -76,7 +90,20 @@ def update_trek(trek_id):
         return jsonify({"error": "Trek not found"}), 404
 
     data = request.get_json() or {}
-    for field in ["name", "location", "difficulty", "duration", "available_slots", "status"]:
+
+    if "status" in data:
+        new_status = data["status"]
+        if new_status in STAFF_ONLY_STATUSES:
+            return jsonify({"error": f"Cannot set status to '{new_status}' — that's staff-controlled (execution lifecycle)"}), 400
+        allowed_next = ALLOWED_ADMIN_TREK_TRANSITIONS.get(trek.status, [])
+        if new_status not in allowed_next:
+            return jsonify({
+                "error": f"Invalid status transition from '{trek.status}' to '{new_status}'",
+                "allowed_transitions": allowed_next
+            }), 400
+        trek.status = new_status
+
+    for field in ["name", "location", "difficulty", "duration", "available_slots"]:
         if field in data:
             setattr(trek, field, data[field])
     if "start_date" in data:
@@ -221,7 +248,21 @@ def toggle_active(user_id):
 @admin_bp.route("/bookings", methods=["GET"])
 @role_required("admin")
 def list_all_bookings():
-    bookings = Booking.query.all()
+    query = Booking.query
+
+    status = request.args.get("status")
+    if status:
+        query = query.filter(Booking.status == status)
+
+    user_id = request.args.get("user_id")
+    if user_id:
+        query = query.filter(Booking.user_id == user_id)
+
+    trek_id = request.args.get("trek_id")
+    if trek_id:
+        query = query.filter(Booking.trek_id == trek_id)
+
+    bookings = query.all()
     return jsonify([{
         "id": b.id,
         "user_id": b.user_id,
