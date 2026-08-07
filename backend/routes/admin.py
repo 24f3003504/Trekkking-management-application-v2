@@ -7,6 +7,7 @@ from datetime import datetime
 from config import Config
 from celery_app import celery
 from tasks import send_daily_reminders, generate_monthly_report
+from extensions import cache
 
 admin_bp = Blueprint("admin_bp", __name__, url_prefix="/api/admin")
 
@@ -34,6 +35,7 @@ def dashboard_stats():
 # Treks CRUD
 @admin_bp.route("/treks", methods=["GET"])  
 @role_required("admin")
+@cache.cached(timeout=15, query_string=True)
 def list_treks():
     q = request.args.get("q", "").strip()
     query = Trek.query
@@ -84,6 +86,7 @@ def create_trek():
     )
     db.session.add(trek)
     db.session.commit()
+    cache.clear()
     return jsonify({"message": "Trek created", "id": trek.id}), 201
 
 
@@ -117,6 +120,7 @@ def update_trek(trek_id):
         trek.end_date = datetime.fromisoformat(data["end_date"]) if data["end_date"] else None
 
     db.session.commit()
+    cache.clear()
     return jsonify({"message": "Trek updated"}), 200
 
 
@@ -128,6 +132,7 @@ def delete_trek(trek_id):
         return jsonify({"error": "Trek not found"}), 404
     db.session.delete(trek)
     db.session.commit()
+    cache.clear()
     return jsonify({"message": "Trek deleted"}), 200
 
 
@@ -151,6 +156,7 @@ def assign_staff_to_trek(trek_id):
 
     trek.assigned_staff_id = staff.id
     db.session.commit()
+    cache.clear()
     return jsonify({"message": f"Trek assigned to staff {staff.name}"}), 200
 
 

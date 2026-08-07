@@ -4,6 +4,7 @@ from celery.result import AsyncResult
 from models import db, User, TrekkerProfile, Trek, Booking
 from decorators import role_required
 from config import Config
+from extensions import cache
 from celery_app import celery
 from tasks import export_booking_history_csv
 
@@ -58,6 +59,7 @@ def update_profile():
 # Browsing, Searching, and Filtering of Treks
 @trekker_bp.route("/treks", methods=["GET"])
 @role_required("trekker")
+@cache.cached(timeout=60, query_string=True)
 def browse_treks():
     query = Trek.query.filter_by(status="Open")
 
@@ -122,6 +124,7 @@ def book_trek(trek_id):
 
     db.session.add(booking)
     db.session.commit()
+    cache.clear()
 
     return jsonify({
         "message": "Trek booked successfully",
@@ -165,6 +168,7 @@ def cancel_booking(booking_id):
     booking.trek.available_slots += 1  # give the slot back
 
     db.session.commit()
+    cache.clear()
     return jsonify({"message": "Booking cancelled"}), 200
 
 

@@ -2,6 +2,7 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from models import db, Trek, Booking, User
 from decorators import role_required
+from extensions import cache
 
 staff_bp = Blueprint("staff", __name__, url_prefix="/api/staff")
 
@@ -92,6 +93,7 @@ def update_slots(trek_id):
 
     trek.available_slots = new_slots
     db.session.commit()
+    cache.clear()
 
     return jsonify({"msg": "Slots updated", "available_slots": trek.available_slots}), 200
 
@@ -121,6 +123,7 @@ def update_status(trek_id):
 
     trek.status = new_status
     db.session.commit()
+    cache.clear()
 
     return jsonify({"msg": "Status updated", "status": trek.status}), 200
 
