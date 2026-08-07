@@ -4,9 +4,13 @@ import secrets
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 INSTANCE_DIR = os.path.join(BASE_DIR, "instance")
+REPORTS_DIR = os.path.join(BASE_DIR, "reports")
+EXPORTS_DIR = os.path.join(BASE_DIR, "exports")
 
 # SQLite needs this folder to already exist before it can create the .db file in it.
 os.makedirs(INSTANCE_DIR, exist_ok=True)
+os.makedirs(REPORTS_DIR, exist_ok=True)
+os.makedirs(EXPORTS_DIR, exist_ok=True)
 
 
 class Config:
@@ -18,3 +22,11 @@ class Config:
     JWT_TOKEN_LOCATION = ["headers"]
     JWT_HEADER_NAME = "Authorization"
     JWT_HEADER_TYPE = "Bearer"
+
+    CELERY_BROKER_URL = "redis://localhost:6379/0"
+    CELERY_RESULT_BACKEND = "redis://localhost:6379/0"
+
+    GCHAT_WEBHOOK_URL = os.environ.get("GCHAT_WEBHOOK_URL", "")
+
+    REPORTS_DIR = REPORTS_DIR
+    EXPORTS_DIR = EXPORTS_DIR  

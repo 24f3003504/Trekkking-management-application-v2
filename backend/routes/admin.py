@@ -1,7 +1,12 @@
-from flask import Blueprint, request, jsonify
+import os
+from flask import Blueprint, request, jsonify, send_from_directory
+from celery.result import AsyncResult
 from models import db, User, StaffProfile, TrekkerProfile, Trek, Booking
 from decorators import role_required
 from datetime import datetime
+from config import Config
+from celery_app import celery
+from tasks import send_daily_reminders, generate_monthly_report
 
 admin_bp = Blueprint("admin_bp", __name__, url_prefix="/api/admin")
 
@@ -273,3 +278,43 @@ def list_all_bookings():
         "status": b.status,
         "payment_status": b.payment_status
     } for b in bookings]), 200
+
+
+# Jobs
+@admin_bp.route("/jobs/send-reminders", methods=["POST"])
+@role_required("admin")
+def trigger_reminders():
+    task = send_daily_reminders.delay()
+    return jsonify({"message": "Reminder job triggered", "task_id": task.id}), 202
+
+
+@admin_bp.route("/jobs/generate-report", methods=["POST"])
+@role_required("admin")
+def trigger_report():
+    task = generate_monthly_report.delay()
+    return jsonify({"message": "Report generation triggered", "task_id": task.id}), 202
+
+
+@admin_bp.route("/jobs/<task_id>", methods=["GET"])
+@role_required("admin")
+def check_job_status(task_id):
+    result = AsyncResult(task_id, app=celery)
+    response = {"task_id": task_id, "state": result.state}
+    if result.state == "SUCCESS":
+        response["result"] = result.result
+    elif result.state == "FAILURE":
+        response["error"] = str(result.result)
+    return jsonify(response), 200
+
+
+@admin_bp.route("/reports", methods=["GET"])
+@role_required("admin")
+def list_reports():
+    files = sorted(os.listdir(Config.REPORTS_DIR), reverse=True)
+    return jsonify(files), 200
+
+
+@admin_bp.route("/reports/<filename>", methods=["GET"])
+@role_required("admin")
+def download_report(filename):
+    return send_from_directory(Config.REPORTS_DIR, filename)

@@ -1,7 +1,11 @@
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, send_from_directory
 from flask_jwt_extended import jwt_required, get_jwt_identity
+from celery.result import AsyncResult
 from models import db, User, TrekkerProfile, Trek, Booking
 from decorators import role_required
+from config import Config
+from celery_app import celery
+from tasks import export_booking_history_csv
 
 trekker_bp = Blueprint("trekker", __name__, url_prefix="/api/trekker")
 
@@ -162,3 +166,36 @@ def cancel_booking(booking_id):
 
     db.session.commit()
     return jsonify({"message": "Booking cancelled"}), 200
+
+
+# user-triggered async CSV export of booking history
+@trekker_bp.route("/export-history", methods=["POST"])
+@role_required("trekker")
+def trigger_export_history():
+    user_id = int(get_jwt_identity())
+    task = export_booking_history_csv.delay(user_id)
+    return jsonify({"message": "Export started", "task_id": task.id}), 202
+
+
+@trekker_bp.route("/export-history/<task_id>", methods=["GET"])
+@role_required("trekker")
+def check_export_status(task_id):
+    result = AsyncResult(task_id, app=celery)
+    response = {"task_id": task_id, "state": result.state}
+    if result.state == "SUCCESS":
+        response["result"] = result.result
+    elif result.state == "FAILURE":
+        response["error"] = str(result.result)
+    return jsonify(response), 200
+
+
+@trekker_bp.route("/export-history/<task_id>/download", methods=["GET"])
+@role_required("trekker")
+def download_export(task_id):
+    result = AsyncResult(task_id, app=celery)
+    if result.state != "SUCCESS":
+        return jsonify({"error": "Export not ready yet", "state": result.state}), 400
+    filename = result.result.get("filename")
+    if not filename:
+        return jsonify({"error": "Export file not found"}), 404
+    return send_from_directory(Config.EXPORTS_DIR, filename, as_attachment=True)

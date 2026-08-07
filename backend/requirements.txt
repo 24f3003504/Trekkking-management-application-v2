@@ -150,3 +150,6 @@ typing_extensions==4.16.0
 unique-identifier-msgs==2.5.1
 visualization-msgs==5.3.8
 Werkzeug==3.1.8
+celery==5.4.0
+redis==5.0.8
+requests==2.32.3

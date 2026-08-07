@@ -12,3 +12,7 @@ instance/
 .DS_Store
 Thumbs.db
 *.log
+celerybeat-schedule
+celerybeat.pid
+backend/reports/
+backend/exports/
